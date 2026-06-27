@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prompt Sentinel</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0f; --surface: #111118; --border: #1e1e2e;
+      --accent: #7ee8a2; --accent2: #38bdf8; --warn: #fb923c;
+      --muted: #4a4a6a; --text: #e2e8f0; --text-dim: #94a3b8;
+      --mono: 'JetBrains Mono', monospace; --serif: 'Fraunces', serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 13px; min-height: 100vh; }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image: linear-gradient(rgba(126,232,162,.03) 1px,transparent 1px), linear-gradient(90deg,rgba(126,232,162,.03) 1px,transparent 1px);
+      background-size: 32px 32px;
+    }
+    .app { position: relative; z-index: 1; max-width: 700px; margin: 0 auto; padding: 24px 16px 80px; }
+    header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 32px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+    .logo { font-family: var(--serif); font-size: 22px; font-weight: 600; color: var(--accent); }
+    .logo-sub { font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
+    .label { font-size: 10px; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    textarea, input, select {
+      width: 100%; background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); font-family: var(--mono); font-size: 13px;
+      padding: 10px 12px; border-radius: 4px; outline: none; transition: border-color .15s; resize: vertical;
+    }
+    textarea:focus, input:focus, select:focus { border-color: var(--accent); }
+    textarea { min-height: 100px; }
+    select option { background: var(--surface); }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .key-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center; }
+    .key-label { font-size: 11px; color: var(--text-dim); text-align: right; }
+    .btn { width: 100%; padding: 13px; border: none; border-radius: 4px; font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; transition: opacity .15s, transform .1s; }
+    .btn:hover:not(:disabled) { opacity: .9; transform: translateY(-1px); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+    .btn-primary { background: var(--accent); color: var(--bg); }
+    .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--text-dim); }
+    .btn-sm { width: auto; padding: 6px 14px; font-size: 11px; }
+    hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+    /* score bar */
+    .score-bar { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 4px; }
+    .score-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width .5s; }
+    .score-fill.warn { background: var(--warn); }
+
+    /* analysis panel */
+    .analysis-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 14px; }
+    .score-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .score-num { font-size: 20px; font-weight: 700; }
+    .score-num.good { color: var(--accent); }
+    .score-num.mid  { color: var(--warn); }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+    .chip { font-size: 11px; padding: 2px 8px; border-radius: 2px; border: 1px solid; }
+    .chip.ok  { color: var(--accent); border-color: rgba(126,232,162,.25); background: rgba(126,232,162,.06); }
+    .chip.bad { color: var(--warn);   border-color: rgba(251,146,60,.25);  background: rgba(251,146,60,.06);  }
+    .suggestions { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .suggestion { font-size: 12px; color: var(--text-dim); padding-left: 10px; border-left: 2px solid var(--warn); }
+
+    /* diff */
+    .diff-block { background: var(--bg); border: 1px solid var(--border); border-radius: 3px; padding: 10px 12px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+    .diff-added { color: var(--accent); }
+    .diff-unchanged { color: var(--text-dim); }
+
+    /* response */
+    .response-box { background: var(--bg); border: 1px solid var(--border); border-radius: 3px; padding: 12px; font-size: 13px; line-height: 1.7; min-height: 80px; white-space: pre-wrap; word-break: break-word; position: relative; }
+    .copy-btn { position: absolute; top: 8px; right: 8px; background: var(--border); color: var(--text-dim); border: none; border-radius: 3px; padding: 3px 8px; font-family: var(--mono); font-size: 10px; cursor: pointer; }
+    .copy-btn:hover { background: var(--muted); }
+    .feedback-row { display: flex; gap: 8px; margin-top: 8px; }
+    .thumb { background: transparent; border: 1px solid var(--border); color: var(--text-dim); border-radius: 4px; padding: 5px 12px; font-size: 16px; cursor: pointer; transition: all .15s; }
+    .thumb:hover { border-color: var(--accent); }
+    .thumb.active { border-color: var(--accent); background: rgba(126,232,162,.1); }
+    .cursor { display: inline-block; width: 2px; height: 13px; background: var(--accent); animation: blink .8s infinite; vertical-align: middle; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    .step-header { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; font-weight: 700; }
+    .similar-list { display: flex; flex-direction: column; gap: 4px; }
+    .similar-item { font-size: 11px; color: var(--text-dim); padding: 4px 8px; border-left: 2px solid var(--border); }
+    .error-box { border: 1px solid #f87171; background: rgba(248,113,113,.06); border-radius: 4px; padding: 10px 14px; color: #f87171; font-size: 12px; }
+    @media (max-width:480px) { .grid2 { grid-template-columns: 1fr; } .key-row { grid-template-columns: 70px 1fr; } }
+  </style>
+</head>
+<body>
+<div class="app" id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script type="text/babel">
+const { useState, useCallback, useEffect, useRef } = React;
+const API = window.location.origin === "null" ? "http://localhost:8000" : window.location.origin;
+
+function ScoreBar({ score }) {
+  const pct = Math.round(score * 100);
+  return (
+    <div>
+      <div style={{ display:"flex", justifyContent:"space-between", marginBottom:4 }}>
+        <span style={{ fontSize:11, color:"var(--text-dim)" }}>Structural score</span>
+        <span className={`score-num ${score >= .7 ? "good" : "mid"}`} style={{ fontSize:14 }}>{pct}%</span>
+      </div>
+      <div className="score-bar">
+        <div className={`score-fill ${score < .6 ? "warn" : ""}`} style={{ width:`${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function AnalysisPanel({ analysis }) {
+  return (
+    <div className="analysis-panel">
+      <ScoreBar score={analysis.score} />
+      <div style={{ marginTop:10 }}>
+        <div className="label">Components</div>
+        <div className="chips">
+          {analysis.present.map(c => <span key={c} className="chip ok">✓ {c}</span>)}
+          {analysis.missing.map(c => <span key={c} className="chip bad">✗ {c}</span>)}
+        </div>
+      </div>
+      {analysis.suggestions.length > 0 && (
+        <div className="suggestions">
+          {analysis.suggestions.map((s,i) => <div key={i} className="suggestion">{s}</div>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DiffView({ diffLines }) {
+  return (
+    <div className="diff-block">
+      {diffLines.map((l, i) => (
+        <span key={i} className={l.type === "added" ? "diff-added" : "diff-unchanged"}>
+          {l.text}{"\n"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function App() {
+  const [prompt, setPrompt]           = useState("");
+  const [modelId, setModelId]         = useState("gpt-4o-mini");
+  const [apiKeys, setApiKeys]         = useState({ openai:"", anthropic:"", openrouter:"" });
+  const [models, setModels]           = useState([]);
+  const [ollamaModels, setOllamaModels] = useState([]);
+  const [storeCount, setStoreCount]   = useState(null);
+  const [analysis, setAnalysis]       = useState(null);
+  const [improvement, setImprovement] = useState(null);
+  const [confirmedPrompt, setConfirmed] = useState("");
+  const [response, setResponse]       = useState("");
+  const [streaming, setStreaming]     = useState(false);
+  const [loading, setLoading]         = useState("");
+  const [error, setError]             = useState(null);
+  const [thumbed, setThumbed]         = useState(null);
+  const [step, setStep]               = useState("input"); // input | analysis | confirm | response
+
+  useEffect(() => {
+    fetch(`${API}/models`).then(r=>r.json()).then(setModels).catch(()=>{});
+    fetch(`${API}/ollama/models`).then(r=>r.json()).then(setOllamaModels).catch(()=>{});
+    fetch(`${API}/store/count`).then(r=>r.json()).then(d=>setStoreCount(d.count)).catch(()=>{});
+  }, []);
+
+  // auto-select first Ollama model when available
+  useEffect(() => {
+    if (ollamaModels.length > 0) setModelId(ollamaModels[0].id);
+  }, [ollamaModels]);
+
+  const handleKey = (k, v) => setApiKeys(p => ({...p, [k]: v}));
+
+  const doAnalyze = useCallback(async () => {
+    if (!prompt.trim()) return;
+    setError(null); setLoading("Analyzing…"); setStep("analysis");
+    try {
+      const r = await fetch(`${API}/analyze`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({prompt}) });
+      const d = await r.json();
+      setAnalysis(d);
+      // auto-improve
+      setLoading("Finding similar prompts…");
+      const r2 = await fetch(`${API}/improve`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({prompt}) });
+      const d2 = await r2.json();
+      setImprovement(d2);
+      setConfirmed(d2.improved);
+      setStep("confirm");
+    } catch(e) { setError(e.message); setStep("input"); } finally { setLoading(""); }
+  }, [prompt]);
+
+  const doExecute = useCallback(async () => {
+    if (!confirmedPrompt.trim()) return;
+    setError(null); setResponse(""); setStreaming(true); setStep("response"); setThumb(null);
+    // add to pool on confirm
+    try {
+      await fetch(`${API}/feedback`, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ prompt: confirmedPrompt, positive: true, add_to_pool: true, quality_score: analysis?.score || 0.7 }) });
+    } catch(_) {}
+
+    try {
+      const res = await fetch(`${API}/execute`, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ prompt: confirmedPrompt, model_id: modelId, api_keys: apiKeys }) });
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n"); buf = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue;
+          try {
+            const evt = JSON.parse(line.slice(5).trim());
+            if (evt.type === "token") setResponse(p => p + evt.text);
+            if (evt.type === "error") setError(evt.message);
+          } catch(_) {}
+        }
+      }
+    } catch(e) { setError(e.message); } finally { setStreaming(false); }
+  }, [confirmedPrompt, modelId, apiKeys, analysis]);
+
+  const setThumb = (v) => setThumbed(v);
+
+  const doFeedback = useCallback(async (positive) => {
+    setThumbed(positive ? "up" : "down");
+    try {
+      await fetch(`${API}/feedback`, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ prompt: confirmedPrompt, positive }) });
+    } catch(_) {}
+  }, [confirmedPrompt]);
+
+  const reset = () => { setStep("input"); setAnalysis(null); setImprovement(null); setResponse(""); setError(null); setThumbed(null); };
+
+  const [view, setView]           = useState("main"); // main | saved
+  const [savedPrompts, setSaved]  = useState([]);
+
+  const loadSaved = useCallback(async () => {
+    setView("saved");
+    try {
+      const r = await fetch(`${API}/store/prompts`);
+      setSaved(await r.json());
+    } catch(_) { setSaved([]); }
+  }, []);
+
+  return (
+    <div className="app">
+      <header>
+        <span className="logo">Prompt Sentinel</span>
+        <span className="logo-sub">smart prompt optimizer</span>
+        <div style={{ marginLeft:"auto", display:"flex", gap:10, alignItems:"center" }}>
+          {storeCount !== null && <span style={{ fontSize:10, color:"var(--muted)" }}>{storeCount.toLocaleString()} in pool</span>}
+          <button className="btn btn-secondary btn-sm" onClick={view==="saved" ? ()=>setView("main") : loadSaved}>
+            {view==="saved" ? "← Back" : "📋 Saved"}
+          </button>
+        </div>
+      </header>
+
+      {view === "saved" && (
+        <div className="stack">
+          <div className="step-header">Your saved prompts</div>
+          {savedPrompts.length === 0 && <div style={{ color:"var(--text-dim)", fontSize:12 }}>No saved prompts yet — confirm a prompt and give it 👍</div>}
+          {savedPrompts.map((p, i) => (
+            <div key={i} style={{ background:"var(--surface)", border:"1px solid var(--border)", borderRadius:4, padding:"10px 12px" }}>
+              <div style={{ fontSize:12, color:"var(--text)", marginBottom:6, whiteSpace:"pre-wrap", wordBreak:"break-word" }}>{p.prompt}</div>
+              <div style={{ display:"flex", gap:12, fontSize:11, color:"var(--muted)" }}>
+                <span>score {Math.round(p.score*100)}%</span>
+                <span>👍 {p.feedback_pos}</span>
+                <button className="btn btn-secondary btn-sm" style={{ marginLeft:"auto" }} onClick={()=>{
+                  const el = document.createElement("textarea"); el.value = p.prompt; el.style.cssText="position:fixed;opacity:0";
+                  document.body.appendChild(el); el.select(); document.execCommand("copy"); document.body.removeChild(el);
+                }}>copy</button>
+                <button className="btn btn-secondary btn-sm" onClick={()=>{ setPrompt(p.prompt); setView("main"); reset(); }}>use</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {view === "main" && <div className="stack">
+        {/* Input */}
+        {step === "input" && <>
+          <div>
+            <div className="label">Your prompt</div>
+            <textarea value={prompt} onChange={e=>setPrompt(e.target.value)}
+              placeholder="Describe what you want to achieve…" />
+          </div>
+          <div className="grid2">
+            <div>
+              <div className="label">Model</div>
+              <select value={modelId} onChange={e=>setModelId(e.target.value)}>
+                {ollamaModels.length > 0 && (
+                  <optgroup label="🖥 Local (Ollama)">
+                    {ollamaModels.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </optgroup>
+                )}
+                {apiKeys.openai && (
+                  <optgroup label="☁ OpenAI">
+                    {models.filter(m=>m.provider==="openai").map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </optgroup>
+                )}
+                {apiKeys.anthropic && (
+                  <optgroup label="☁ Anthropic">
+                    {models.filter(m=>m.provider==="anthropic").map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </optgroup>
+                )}
+                {apiKeys.openrouter && (
+                  <optgroup label="☁ OpenRouter (open source)">
+                    {models.filter(m=>m.provider==="openrouter").map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </optgroup>
+                )}
+                {!ollamaModels.length && !apiKeys.openai && !apiKeys.anthropic && !apiKeys.openrouter && (
+                  <option disabled value="">— add a key or start Ollama —</option>
+                )}
+              </select>
+              {ollamaModels.length === 0 && (
+                <div style={{ fontSize:10, color:"var(--muted)", marginTop:4 }}>
+                  No local models — <a href="https://ollama.com" target="_blank" style={{ color:"var(--accent)" }}>install Ollama</a> or add an API key above
+                </div>
+              )}
+            </div>
+            <div>
+              <div className="label">API keys</div>
+              {[["openai","OpenAI"],["anthropic","Anthropic"],["openrouter","OpenRouter"]].map(([k,l])=>(
+                <div className="key-row" key={k} style={{ marginBottom:4 }}>
+                  <span className="key-label">{l}</span>
+                  <input type="password" placeholder={`${l} key`} value={apiKeys[k]} onChange={e=>handleKey(k,e.target.value)} />
+                </div>
+              ))}
+            </div>
+          </div>
+          <button className="btn btn-primary" onClick={doAnalyze} disabled={!prompt.trim()}>▶ Analyze &amp; Optimize</button>
+        </>}
+
+        {/* Loading */}
+        {loading && <div style={{ color:"var(--text-dim)", fontSize:12, padding:"8px 0" }}>⟳ {loading}</div>}
+
+        {/* Analysis + confirm */}
+        {step === "confirm" && analysis && improvement && <>
+          <div className="step-header">① Analysis</div>
+          <AnalysisPanel analysis={analysis} />
+
+          {improvement.changes.length > 0 && <>
+            <hr />
+            <div className="step-header">② Improved prompt</div>
+            <div style={{ fontSize:11, color:"var(--text-dim)", marginBottom:6 }}>
+              Changes: {improvement.changes.join(" · ")}
+            </div>
+            <DiffView diffLines={improvement.diff} />
+
+            {improvement.similar.length > 0 && <>
+              <div className="label" style={{ marginTop:8 }}>Similar high-quality prompts used as reference</div>
+              <div className="similar-list">
+                {improvement.similar.map((s,i)=>(
+                  <div key={i} className="similar-item">
+                    {s.prompt}{s.prompt.length >= 120 ? "…" : ""} <span style={{ color:"var(--accent)", marginLeft:6 }}>{Math.round(s.score*100)}%</span>
+                  </div>
+                ))}
+              </div>
+            </>}
+          </>}
+
+          {improvement.changes.length === 0 && <div style={{ color:"var(--accent)", fontSize:12, padding:"6px 0" }}>✓ Prompt looks good — no changes needed</div>}
+
+          <hr />
+          <div className="step-header">③ Confirm &amp; run</div>
+          <div className="label">Edit if needed, then run</div>
+          <textarea value={confirmedPrompt} onChange={e=>setConfirmed(e.target.value)} style={{ minHeight:80 }} />
+          <div className="grid2">
+            <button className="btn btn-primary" onClick={doExecute} disabled={streaming || !confirmedPrompt.trim()}>▶ Run prompt</button>
+            <button className="btn btn-secondary" onClick={reset}>← Start over</button>
+          </div>
+        </>}
+
+        {/* Response */}
+        {step === "response" && <>
+          <div className="step-header">④ Response</div>
+          <div className="response-box">
+            {response}
+            {streaming && <span className="cursor" />}
+            {!streaming && response && <button className="copy-btn" onClick={()=>{
+              const fallback = () => { const el = document.createElement("textarea"); el.value = response; el.style.cssText="position:fixed;opacity:0"; document.body.appendChild(el); el.select(); document.execCommand("copy"); document.body.removeChild(el); };
+              navigator.clipboard?.writeText ? navigator.clipboard.writeText(response).catch(fallback) : fallback();
+            }}>copy</button>}
+          </div>
+          {!streaming && response && <>
+            <div className="feedback-row">
+              <button className={`thumb ${thumbed==="up"?"active":""}`} onClick={()=>doFeedback(true)}>👍</button>
+              <button className={`thumb ${thumbed==="down"?"active":""}`} onClick={()=>doFeedback(false)}>👎</button>
+              <span style={{ fontSize:11, color:"var(--muted)", alignSelf:"center", marginLeft:6 }}>
+                {thumbed ? (thumbed==="up" ? "Saved to pool ✓" : "Noted — won't suggest this again") : "Was this response good?"}
+              </span>
+            </div>
+            <button className="btn btn-secondary" style={{ marginTop:4 }} onClick={reset}>← Start over</button>
+          </>}
+        </>}
+
+        {error && <div className="error-box">⚠ {error}</div>}
+      </div>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
